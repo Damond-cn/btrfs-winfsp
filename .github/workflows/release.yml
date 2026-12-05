@@ -1,0 +1,72 @@
+name: Build Portable ZIP
+
+on:
+  push:
+    branches: [ main, master ]
+    tags: [ 'v*' ]
+  pull_request:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build-windows:
+    name: Windows x86_64 (Portable ZIP)
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      - name: Cache Cargo registry & build
+        uses: Swatinem/rust-cache@v2
+
+      - name: Ensure LLVM (libclang) for winfsp-sys bindgen
+        shell: pwsh
+        run: |
+          if (Test-Path "C:\Program Files\LLVM\bin\libclang.dll") {
+            echo "LIBCLANG_PATH=C:\Program Files\LLVM\bin" | Out-File -FilePath $env:GITHUB_ENV -Append
+          } else {
+            choco install llvm -y --no-progress
+            echo "LIBCLANG_PATH=C:\Program Files\LLVM\bin" | Out-File -FilePath $env:GITHUB_ENV -Append
+          }
+
+      - name: Run tests
+        run: cargo test --locked --verbose || cargo test --verbose
+
+      - name: Build release binary
+        run: cargo build --release --locked || cargo build --release
+
+      - name: Package portable ZIP
+        shell: pwsh
+        run: |
+          $tag = if ($env:GITHUB_REF -like "refs/tags/*") { $env:GITHUB_REF_NAME } else { "dev" }
+          $distDir = "dist\btrfs-winfsp-$tag-windows-x86_64"
+          New-Item -ItemType Directory -Force -Path $distDir | Out-Null
+
+          Copy-Item "target\release\btrfs-winfsp.exe" "$distDir\btrfs-winfsp.exe"
+          Copy-Item "README.md" "$distDir\README.md"
+
+          $zipName = "btrfs-winfsp-$tag-windows-x86_64.zip"
+          Compress-Archive -Path "$distDir\*" -DestinationPath $zipName -Force
+          echo "PORTABLE_ZIP=$zipName" | Out-File -FilePath $env:GITHUB_ENV -Append
+
+      - name: Upload portable ZIP artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: btrfs-winfsp-windows-x86_64
+          path: ${{ env.PORTABLE_ZIP }}
+
+      - name: Create GitHub Release (on tag push)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: ${{ env.PORTABLE_ZIP }}
+          generate_release_notes: true

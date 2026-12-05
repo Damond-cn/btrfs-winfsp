@@ -1,0 +1,51 @@
+[package]
+name = "btrfs-winfsp"
+version = "0.1.0"
+edition = "2021"
+description = "Read-only Btrfs filesystem driver for Windows powered by WinFsp"
+license = "MIT OR Apache-2.0"
+
+[features]
+default = ["winfsp-mount"]
+# Enable WinFsp virtual filesystem mounting (requires WinFsp SDK installed on Windows)
+winfsp-mount = ["dep:winfsp"]
+
+[dependencies]
+# CLI & Logging
+clap = { version = "4.5", features = ["derive"] }
+ctrlc = "3.4"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+thiserror = "2.0"
+anyhow = "1.0"
+
+# Binary parsing & Checksums
+crc32c = "0.6"
+xxhash-rust = { version = "0.8", features = ["xxh64"] }
+
+# Interactive Terminal UI
+dialoguer = "0.11"
+console = "0.15"
+
+# Transparent Decompression (zlib, zstd, lzo)
+flate2 = "1.0"
+zstd = "0.13"
+lzokay-native = "0.1"
+
+# Windows APIs (Raw device access, admin check, security descriptors)
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_Security_Authorization",
+    "Win32_Storage_FileSystem",
+    "Win32_System_IO",
+    "Win32_System_Ioctl",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Threading",
+] }
+winfsp = { version = "0.13", optional = true }
+widestring = "1.2"
+
+[build-dependencies]
+winfsp = { version = "0.13", optional = true }
